@@ -48,8 +48,9 @@ secret.
 1. Set up the backend's side first: its README covers that under "Admin panel", from the Google OAuth
    client to the first Omni admin.
 2. On Vercel: link the folder with `vercel link`, add both settings with
-   `vercel env add <name> production`, and run `vercel deploy --prod`. `vercel.json` sets the headers
-   that keep other sites from framing the panel.
+   `vercel env add <name> production`, and connect the repository with `vercel git connect`. Every
+   push to `main` then goes live; other branches aren't deployed. `vercel.json` sets the headers that
+   keep other sites from framing the panel.
 3. Anywhere else: fill in `.env.production`, run `npm run build` and put `dist/` on any static host,
    over HTTPS, with the same headers. Links use `#/`, so the host needs no
    rewrite rules. Give it an address of its own rather than a folder on a shared one: pages on the
