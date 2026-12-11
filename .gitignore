@@ -7,3 +7,4 @@ dist/
 # The build handoff is an internal document; this repository is public.
 *.pdf
 .claude/
+.vercel
