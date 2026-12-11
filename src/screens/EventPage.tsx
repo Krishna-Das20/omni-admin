@@ -55,8 +55,7 @@ type Problems = Partial<
     | 'from'
     | 'until'
     | 'url'
-    | 'rank'
-    | 'image',
+    | 'rank',
     string
   >
 >;
@@ -78,7 +77,9 @@ function EventForm({ event, societies }: Data) {
   const [imageKey, setImageKey] = useState(event?.image_key ?? null);
   const [imageUrl, setImageUrl] = useState(event?.image_url ?? null);
   const [uploading, setUploading] = useState(false);
-  const [problems, setProblems] = useState<Problems>({});
+  // Once saving was tried, each problem shows until it is fixed.
+  const [tried, setTried] = useState(false);
+  const [imageProblem, setImageProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -94,28 +95,28 @@ function EventForm({ event, societies }: Data) {
   async function pickImage(file: File | undefined) {
     if (!file) return;
     if (!IMAGE_TYPES.includes(file.type)) {
-      setProblems((p) => ({ ...p, image: 'Use a JPEG, PNG or WebP image.' }));
+      setImageProblem('Use a JPEG, PNG or WebP image.');
       return;
     }
     if (file.size > IMAGE_MAX) {
-      setProblems((p) => ({ ...p, image: 'Use an image under 5 MB.' }));
+      setImageProblem('Use an image under 5 MB.');
       return;
     }
-    setProblems(({ image: _, ...rest }) => rest);
+    setImageProblem(null);
     setUploading(true);
     try {
       const upload = await uploadImage(file);
       setImageKey(upload.key);
       setImageUrl(URL.createObjectURL(file));
     } catch (e) {
-      setProblems((p) => ({ ...p, image: messageOf(e) }));
+      setImageProblem(messageOf(e));
     } finally {
       setUploading(false);
       if (picker.current) picker.current.value = '';
     }
   }
 
-  function check(): EventFields | null {
+  function check(): { problems: Problems; fields: EventFields | null } {
     const found: Problems = {};
     const at = {
       starts: fromInput(starts),
@@ -136,9 +137,8 @@ function EventForm({ event, societies }: Data) {
     if (!Number.isInteger(position) || position < 1 || position > 999) {
       found.rank = 'Use a whole number from 1.';
     }
-    setProblems(found);
-    if (Object.keys(found).length) return null;
-    return {
+    if (Object.keys(found).length) return { problems: found, fields: null };
+    const fields: EventFields = {
       title: title.trim(),
       description: description.trim() || null,
       venue: venue.trim() || null,
@@ -152,10 +152,13 @@ function EventForm({ event, societies }: Data) {
       status,
       society_id: societyId || null,
     };
+    return { problems: found, fields };
   }
+  const problems = tried ? check().problems : {};
 
   async function save() {
-    const body = check();
+    setTried(true);
+    const body = check().fields;
     if (!body) return;
     setBusy(true);
     setError(null);
@@ -299,7 +302,7 @@ function EventForm({ event, societies }: Data) {
             )}
           </div>
           <p className="note">JPEG, PNG or WebP, up to 5 MB</p>
-          {problems.image && <ErrorNote>{problems.image}</ErrorNote>}
+          {imageProblem && <ErrorNote>{imageProblem}</ErrorNote>}
         </fieldset>
 
         <fieldset className="group">

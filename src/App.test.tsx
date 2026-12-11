@@ -335,9 +335,26 @@ describe('announcements', () => {
     const user = open(ADMIN, '/announcements/new');
     await user.click(await screen.findByRole('button', { name: 'Review and send' }));
     expect(screen.getByText('Write a title.')).toBeInTheDocument();
-    await user.type(screen.getByLabelText('Title'), 'x'.repeat(66));
-    await user.click(screen.getByRole('button', { name: 'Review and send' }));
+    // Each message goes as soon as its field is right; the others stay.
+    await user.type(screen.getByLabelText('Title'), 'x');
+    expect(screen.queryByText('Write a title.')).toBeNull();
+    expect(screen.getByText('Write what students need to know.')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Title'), 'x'.repeat(65));
     expect(screen.getByText('Keep it to 65 characters.')).toBeInTheDocument();
+  });
+
+  it('deletes a draft after a confirm', async () => {
+    const draft = post({ status: 'draft', scheduled_at: null, sent_at: null });
+    answers['GET /admin/announcements/a1'] = draft;
+    answers['DELETE /admin/announcements/a1'] = [204, null];
+    const user = open(ADMIN, '/announcements/a1');
+    await user.click(await screen.findByRole('button', { name: 'Delete draft' }));
+    expect(sent('DELETE /admin/announcements/a1')).toHaveLength(0);
+    const dialog = screen.getByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Delete draft' }));
+    expect(await screen.findByText('Draft deleted')).toBeInTheDocument();
+    expect(sent('DELETE /admin/announcements/a1')).toHaveLength(1);
+    expect(sent('POST /admin/announcements/a1/cancel')).toHaveLength(0);
   });
 
   it('wants a choice before aiming at some students', async () => {
@@ -354,6 +371,15 @@ describe('announcements', () => {
 });
 
 describe('events and societies', () => {
+  it('drops each event problem once it is fixed', async () => {
+    const user = open(ADMIN, '/events/new');
+    await user.click(await screen.findByRole('button', { name: 'Save draft' }));
+    expect(screen.getByText('Name the event.')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Name'), 'KIIT Fest');
+    expect(screen.queryByText('Name the event.')).toBeNull();
+    expect(screen.getByText('Pick when it starts.')).toBeInTheDocument();
+  });
+
   it('saves a featured event with its window in UTC', async () => {
     answers['POST /admin/events'] = {} as FeaturedEvent;
     const user = open(ADMIN, '/events/new');

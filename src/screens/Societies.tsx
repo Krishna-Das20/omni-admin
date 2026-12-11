@@ -126,7 +126,10 @@ function AddSociety({
               autoFocus
               maxLength={120}
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setName(e.target.value);
+                setProblem(null);
+              }}
               autoComplete="off"
             />
           )}
@@ -234,7 +237,10 @@ function SocietyRow({
                   autoFocus
                   autoComplete="off"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    setProblem(null);
+                  }}
                 />
               )}
             </Field>

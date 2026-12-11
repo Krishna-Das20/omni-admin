@@ -59,7 +59,8 @@ export function Compose({ start, post }: { start: Announcement | null; post: Ann
   const [when, setWhen] = useState<'now' | 'later'>(scheduled ? 'later' : 'now');
   const [time, setTime] = useState(() => toInput(scheduled) || inHours(2));
 
-  const [problems, setProblems] = useState<Problems>({});
+  // What was last tried. From then on each problem shows until it is fixed.
+  const [tried, setTried] = useState<'draft' | 'send' | null>(null);
   const [reviewing, setReviewing] = useState(false);
   const [dropping, setDropping] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -76,7 +77,7 @@ export function Compose({ start, post }: { start: Announcement | null; post: Ann
     show_in_buzz: buzz,
   });
 
-  function check(sending: boolean): boolean {
+  function find(sending: boolean): Problems {
     const found: Problems = {};
     if (!length(title)) found.title = 'Write a title.';
     else if (length(title) > TITLE_MAX) found.title = `Keep it to ${TITLE_MAX} characters.`;
@@ -102,8 +103,13 @@ export function Compose({ start, post }: { start: Announcement | null; post: Ann
         found.where = 'No pushes left today. Post it to Buzz only, or schedule it for another day.';
       }
     }
-    setProblems(found);
-    return Object.keys(found).length === 0;
+    return found;
+  }
+  const problems = tried ? find(tried === 'send') : {};
+
+  function check(sending: boolean): boolean {
+    setTried(sending ? 'send' : 'draft');
+    return Object.keys(find(sending)).length === 0;
   }
 
   async function save(): Promise<Announcement> {
@@ -267,7 +273,7 @@ export function Compose({ start, post }: { start: Announcement | null; post: Ann
             )}
             {post && (
               <Button look="danger" onClick={() => setDropping(true)} disabled={saving}>
-                {scheduled ? 'Cancel this post' : 'Discard draft'}
+                {scheduled ? 'Cancel this post' : 'Delete draft'}
               </Button>
             )}
           </div>
@@ -294,20 +300,22 @@ export function Compose({ start, post }: { start: Announcement | null; post: Ann
       )}
       {dropping && post && (
         <Confirm
-          title={scheduled ? 'Cancel this post?' : 'Discard this draft?'}
-          action={scheduled ? 'Cancel this post' : 'Discard draft'}
+          title={scheduled ? 'Cancel this post?' : 'Delete this draft?'}
+          action={scheduled ? 'Cancel this post' : 'Delete draft'}
           look="danger"
           close={() => setDropping(false)}
           confirm={async () => {
-            await api(`/admin/announcements/${post.id}/cancel`, { method: 'POST' });
-            toast(scheduled ? 'Post cancelled' : 'Draft discarded');
+            if (scheduled) await api(`/admin/announcements/${post.id}/cancel`, { method: 'POST' });
+            else await api(`/admin/announcements/${post.id}`, { method: 'DELETE' });
+            toast(scheduled ? 'Post cancelled' : 'Draft deleted');
             if (!isOmniPost) refreshMe().catch(() => {});
             navigate('/announcements');
           }}
         >
           <p>
-            “{post.title}” won’t go out. You can still make a copy of it from the announcements
-            list.
+            {scheduled
+              ? `“${post.title}” won’t go out. You can still make a copy of it from the announcements list.`
+              : `“${post.title}” can’t be brought back.`}
           </p>
         </Confirm>
       )}
