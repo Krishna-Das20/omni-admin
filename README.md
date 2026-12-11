@@ -13,6 +13,10 @@ the panel only hides what a person couldn't use.
 | Featured events | Yes | No |
 | Societies and roles | Yes | No |
 
+Signing in lasts until the tab is closed, an hour passes unused, or 12 hours at most. Sending a push
+or giving someone access asks for Google again when the last sign-in is over 15 minutes old. What
+the server checks is in omni-backend's README, under "Admin panel".
+
 A push that has been delivered can't be taken back. Times are typed and shown in India time and
 stored as UTC.
 
@@ -53,7 +57,8 @@ All of them end up in the published page, so none may be a secret.
 
    Use a `@gmail.com` address or a Google Workspace one such as `@kiit.ac.in`: those are the ones
    Google vouches for. Omni admins can only be added and removed this way. They add society admins in the
-   panel.
+   panel. Everyone with
+   a role should have 2-Step Verification on their Google account.
 4. **Event images.** Make a *public* R2 bucket just for them, never the private papers bucket, and
    set the `EVENT_IMAGES_*` values on the backend. The browser uploads straight to the bucket, so
    give it this CORS rule:

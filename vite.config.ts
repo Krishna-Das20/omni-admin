@@ -36,6 +36,12 @@ export default defineConfig(({ mode }) => {
     base: './',
     plugins: [react(), contentSecurityPolicy(env.VITE_API_URL ?? 'http://localhost:8000')],
     server: { port: 5173, strictPort: true },
-    test: { environment: 'jsdom', globals: true, setupFiles: './src/test-setup.ts', testTimeout: 15_000 },
+    test: {
+      environment: 'jsdom',
+      globals: true,
+      setupFiles: './src/test-setup.ts',
+      testTimeout: 15_000,
+      env: { VITE_GOOGLE_CLIENT_ID: 'test-client' },
+    },
   };
 });

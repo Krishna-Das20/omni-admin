@@ -164,6 +164,62 @@ describe('who sees what', () => {
   });
 });
 
+describe('proving who you are', () => {
+  it('ends the session on the server when signing out', async () => {
+    answers['DELETE /admin/session'] = [204, null];
+    const user = open(ADMIN);
+    await user.click(await screen.findByRole('button', { name: 'Sign out' }));
+    expect(screen.getByRole('heading', { name: 'Omni admin' })).toBeInTheDocument();
+    expect(sent('DELETE /admin/session')).toHaveLength(1);
+    expect(sessionStorage.getItem('omni-admin.session')).toBeNull();
+  });
+
+  it('asks for Google again when the server does, then sends with the new token', async () => {
+    // The button itself is Google's; this stands in for pressing it.
+    let press: (response: { credential: string }) => void = () => {};
+    let hint: string | undefined;
+    vi.stubGlobal('google', {
+      accounts: {
+        id: {
+          initialize: (o: { callback: typeof press; login_hint?: string }) => {
+            press = o.callback;
+            hint = o.login_hint;
+          },
+          renderButton: () => {},
+          disableAutoSelect: () => {},
+        },
+      },
+    });
+    let confirmed = false;
+    answers['POST /admin/announcements'] = post({ id: 'n1', status: 'draft' });
+    answers['PATCH /admin/announcements/n1'] = post({ id: 'n1', status: 'draft' });
+    answers['POST /admin/announcements/n1/publish'] = () =>
+      confirmed
+        ? post({ id: 'n1', status: 'sending' })
+        : [403, { error: { code: 'confirm_identity', message: 'Confirm' } }];
+    answers['POST /admin/session/confirm'] = () => {
+      confirmed = true;
+      const expires_at = new Date(Date.now() + 3_600_000).toISOString();
+      return { token: 'new-token', expires_at, me: ADMIN };
+    };
+    const user = open(ADMIN, '/announcements/new');
+    await write(user);
+    await user.click(screen.getByRole('button', { name: 'Review and send' }));
+    const send = await screen.findByRole('button', { name: 'Send now' });
+    await waitFor(() => expect(send).toBeEnabled());
+    await user.click(send);
+    expect(await screen.findByText(/Confirm it’s you and this goes ahead/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Send now' })).toBeNull();
+    await waitFor(() => expect(hint).toBe('omni@gmail.com'));
+
+    press({ credential: 'google-proof' });
+    expect(await screen.findByText('Sending now')).toBeInTheDocument();
+    expect(sent('POST /admin/session/confirm')[0]?.body).toEqual({ id_token: 'google-proof' });
+    expect(sent('POST /admin/announcements')).toHaveLength(1);
+    expect(sessionStorage.getItem('omni-admin.session')).toContain('new-token');
+  });
+});
+
 describe('announcements', () => {
   it('lists status, author, audience, time in India and delivery', async () => {
     answers['GET /admin/announcements'] = { items: [post()], next_cursor: null };
@@ -335,6 +391,10 @@ describe('events and societies', () => {
     await user.click(await screen.findByRole('button', { name: 'Add an admin' }));
     await user.type(screen.getByLabelText('Admin’s email'), 'Ravi@gmail.com');
     await user.click(screen.getByRole('button', { name: 'Give access' }));
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveTextContent('ravi@gmail.com will be able to send announcements');
+    expect(sent('POST /admin/roles')).toEqual([]);
+    await user.click(within(dialog).getByRole('button', { name: 'Give access' }));
     expect(sent('POST /admin/roles')[0]?.body).toEqual({
       email: 'ravi@gmail.com',
       society_id: 's1',

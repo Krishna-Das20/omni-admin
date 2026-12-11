@@ -7,6 +7,7 @@ interface Window {
           client_id: string;
           callback: (response: { credential: string }) => void;
           ux_mode?: 'popup';
+          login_hint?: string;
         }): void;
         renderButton(
           parent: HTMLElement,

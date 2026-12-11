@@ -30,7 +30,7 @@ export function App() {
             <strong>{me.society?.name ?? 'Omni admin'}</strong>
             <span>{me.email}</span>
           </p>
-          <Button look="quiet" onClick={() => signOut()}>
+          <Button look="quiet" onClick={signOut}>
             Sign out
           </Button>
         </div>

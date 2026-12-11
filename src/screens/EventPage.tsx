@@ -8,8 +8,9 @@ import {
   type EventFields,
   type FeaturedEvent,
 } from '../api';
+import { Confirm } from '../Confirm';
 import { fromInput, inHours, toInput } from '../time';
-import { Button, Choice, Confirm, ErrorNote, Field, Loading, LoadFailed, useToast } from '../ui';
+import { Button, Choice, ErrorNote, Field, Loading, LoadFailed, useToast } from '../ui';
 import { useLoad } from '../useLoad';
 
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];

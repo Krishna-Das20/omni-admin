@@ -685,6 +685,15 @@ main > .choice input:checked + span {
   color: var(--ink);
 }
 
+.proof {
+  display: grid;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background: var(--yellow);
+}
+
 /* ── societies ─────────────────────────────────────────────────────── */
 
 .society {

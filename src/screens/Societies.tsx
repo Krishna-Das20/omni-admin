@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { api, messageOf, type AdminSociety, type Role } from '../api';
+import { Confirm } from '../Confirm';
 import { count } from '../audience';
-import { Button, Confirm, ErrorNote, Field, Loading, LoadFailed, useToast } from '../ui';
+import { Button, ErrorNote, Field, Loading, LoadFailed, useToast } from '../ui';
 import { useLoad } from '../useLoad';
 
 type Data = { societies: AdminSociety[]; roles: Role[] };
@@ -173,28 +174,15 @@ function SocietyRow({
   const [switching, setSwitching] = useState(false);
   const [email, setEmail] = useState('');
   const [problem, setProblem] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const address = email.trim().toLowerCase();
 
-  async function grant() {
-    const address = email.trim().toLowerCase();
+  function askToGrant() {
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address)) {
       return setProblem('Enter a full email address.');
     }
-    setBusy(true);
     setProblem(null);
-    try {
-      await api('/admin/roles', {
-        method: 'POST',
-        body: { email: address, society_id: society.id },
-      });
-      setGranting(false);
-      setEmail('');
-      changed(`${address} can now post for ${society.name}`);
-    } catch (error) {
-      setProblem(messageOf(error));
-    } finally {
-      setBusy(false);
-    }
+    setConfirming(true);
   }
 
   return (
@@ -231,7 +219,7 @@ function SocietyRow({
             noValidate
             onSubmit={(e) => {
               e.preventDefault();
-              void grant();
+              askToGrant();
             }}
           >
             <Field
@@ -251,12 +239,9 @@ function SocietyRow({
               )}
             </Field>
             <div className="actions">
-              <Button type="submit" busy={busy}>
-                Give access
-              </Button>
+              <Button type="submit">Give access</Button>
               <Button
                 look="quiet"
-                disabled={busy}
                 onClick={() => {
                   setGranting(false);
                   setProblem(null);
@@ -275,6 +260,28 @@ function SocietyRow({
           </div>
         )}
       </div>
+      {confirming && (
+        <Confirm
+          title="Give this person access?"
+          action="Give access"
+          close={() => setConfirming(false)}
+          confirm={async () => {
+            await api('/admin/roles', {
+              method: 'POST',
+              body: { email: address, society_id: society.id },
+            });
+            setConfirming(false);
+            setGranting(false);
+            setEmail('');
+            changed(`${address} can now post for ${society.name}`);
+          }}
+        >
+          <p>
+            <strong>{address}</strong> will be able to send announcements to everyone who joined or
+            follows {society.name}, without anyone checking them first.
+          </p>
+        </Confirm>
+      )}
       {revoking && (
         <Confirm
           title="Remove this admin?"

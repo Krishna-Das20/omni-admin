@@ -19,7 +19,9 @@ type State = {
   /** Why the sign-in screen is showing, when there is something to say. */
   reason: SignedOutReason;
   signIn: (idToken: string) => Promise<void>;
-  signOut: (reason?: SignedOutReason) => void;
+  /** Proves it's still the same person, for what the server asks that of. */
+  confirmIdentity: (idToken: string) => Promise<void>;
+  signOut: () => void;
   /** Re-reads the role and the pushes left today. */
   refreshMe: () => Promise<void>;
 };
@@ -52,7 +54,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   });
   const [reason, setReason] = useState<SignedOutReason>(null);
 
-  const signOut = useCallback((why: SignedOutReason = null) => {
+  const forget = useCallback((why: SignedOutReason) => {
     setApiToken(null);
     save(null);
     setSession(null);
@@ -60,16 +62,25 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     window.google?.accounts.id.disableAutoSelect();
   }, []);
 
-  const signIn = useCallback(async (idToken: string) => {
-    const next = await api<Session>('/admin/session', {
-      method: 'POST',
-      body: { id_token: idToken },
-    });
+  const signOut = useCallback(() => {
+    // Ends it on the server too. Offline, it ends there by itself.
+    api('/admin/session', { method: 'DELETE' }).catch(() => {});
+    forget(null);
+  }, [forget]);
+
+  const enter = useCallback(async (path: string, idToken: string) => {
+    const next = await api<Session>(path, { method: 'POST', body: { id_token: idToken } });
     setApiToken(next.token);
     save(next);
     setReason(null);
     setSession(next);
   }, []);
+
+  const signIn = useCallback((idToken: string) => enter('/admin/session', idToken), [enter]);
+  const confirmIdentity = useCallback(
+    (idToken: string) => enter('/admin/session/confirm', idToken),
+    [enter],
+  );
 
   const refreshMe = useCallback(async () => {
     const me = await api<Me>('/admin/me');
@@ -81,7 +92,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  useEffect(() => whenSignedOut(signOut), [signOut]);
+  useEffect(() => whenSignedOut(forget), [forget]);
 
   // A reloaded tab shows what it remembers, then checks it.
   useEffect(() => {
@@ -89,8 +100,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [refreshMe]);
 
   const value = useMemo(
-    () => ({ me: session?.me ?? null, reason, signIn, signOut, refreshMe }),
-    [session, reason, signIn, signOut, refreshMe],
+    () => ({ me: session?.me ?? null, reason, signIn, confirmIdentity, signOut, refreshMe }),
+    [session, reason, signIn, confirmIdentity, signOut, refreshMe],
   );
   return <Context value={value}>{children}</Context>;
 }

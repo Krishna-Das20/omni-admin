@@ -4,12 +4,10 @@ import {
   useContext,
   useEffect,
   useId,
-  useRef,
   useState,
   type ButtonHTMLAttributes,
   type ReactNode,
 } from 'react';
-import { messageOf } from './api';
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   /** `main` is the pink one: at most one on a screen. */
@@ -186,73 +184,6 @@ export function LoadFailed({ message, retry }: { message: string; retry: () => v
       <p>{message}</p>
       <Button onClick={retry}>Try again</Button>
     </div>
-  );
-}
-
-/** A question that has to be answered before anything happens. `confirm` may
- * take a while: the button stays disabled until it settles, and a failure is
- * shown here with the dialog still open. */
-export function Confirm({
-  title,
-  action,
-  look = 'main',
-  confirm,
-  close,
-  children,
-  disabled,
-}: {
-  title: string;
-  action: string;
-  look?: 'main' | 'danger';
-  confirm: () => Promise<void>;
-  close: () => void;
-  children: ReactNode;
-  disabled?: boolean;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const node = dialog.current;
-    if (node && !node.open) node.showModal();
-    return () => node?.close();
-  }, []);
-
-  async function run() {
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await confirm();
-    } catch (e) {
-      setError(messageOf(e));
-      setBusy(false);
-    }
-  }
-
-  return (
-    <dialog
-      ref={dialog}
-      aria-labelledby={titleId}
-      onCancel={(e) => {
-        e.preventDefault();
-        if (!busy) close();
-      }}
-    >
-      <h2 id={titleId}>{title}</h2>
-      {children}
-      {error && <ErrorNote>{error}</ErrorNote>}
-      <div className="actions">
-        <Button onClick={close} disabled={busy} autoFocus>
-          Go back
-        </Button>
-        <Button look={look} busy={busy} disabled={disabled} onClick={run}>
-          {action}
-        </Button>
-      </div>
-    </dialog>
   );
 }
 
