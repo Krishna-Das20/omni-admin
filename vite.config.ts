@@ -5,7 +5,7 @@ import { defineConfig } from 'vitest/config';
 /** The published page only talks to the API, Google sign-in and R2 uploads.
  * Left out of `npm run dev`, whose live reload needs inline scripts. */
 function contentSecurityPolicy(apiUrl: string): Plugin {
-  const policy = [
+  const policy = () => [
     "default-src 'none'",
     "script-src 'self' https://accounts.google.com/gsi/client",
     "style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style",
@@ -22,7 +22,7 @@ function contentSecurityPolicy(apiUrl: string): Plugin {
     transformIndexHtml: () => [
       {
         tag: 'meta',
-        attrs: { 'http-equiv': 'Content-Security-Policy', content: policy },
+        attrs: { 'http-equiv': 'Content-Security-Policy', content: policy() },
         injectTo: 'head-prepend',
       },
     ],
@@ -31,10 +31,13 @@ function contentSecurityPolicy(apiUrl: string): Plugin {
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd());
+  if (!env.VITE_API_URL && mode !== 'test') {
+    throw new Error(`VITE_API_URL is not set. Copy .env.example to .env.${mode} and fill it in.`);
+  }
   return {
     // Relative, so the site works at a domain's root or in a folder.
     base: './',
-    plugins: [react(), contentSecurityPolicy(env.VITE_API_URL ?? 'http://localhost:8000')],
+    plugins: [react(), contentSecurityPolicy(env.VITE_API_URL)],
     server: { port: 5173, strictPort: true },
     test: {
       environment: 'jsdom',

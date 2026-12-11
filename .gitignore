@@ -1,7 +1,9 @@
 node_modules/
 dist/
-.env.local
-.env.*.local
+# Settings stay on each machine and on the host. Only the example is shared.
+.env
+.env.*
+!.env.example
 # The build handoff is an internal document; this repository is public.
 *.pdf
 .claude/
