@@ -1,8 +1,8 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HashRouter } from 'react-router';
 import { App } from './App';
-import type { Announcement, FeaturedEvent, Me } from './api';
+import type { Announcement, FeaturedEvent, Me, Sponsor } from './api';
 import { SessionProvider } from './session';
 import { ToastProvider } from './ui';
 
@@ -69,6 +69,7 @@ beforeEach(() => {
     },
     'GET /admin/roles': { items: [] },
     'GET /admin/events': { items: [] },
+    'GET /admin/sponsors': { items: [] },
     'GET /admin/announcements': { items: [], next_cursor: null },
   };
   vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
@@ -134,6 +135,7 @@ describe('who sees what', () => {
     expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual([
       'Announcements',
       'Events',
+      'Sponsors',
       'Societies',
     ]);
   });
@@ -430,5 +432,156 @@ describe('events and societies', () => {
     expect(sent('PATCH /admin/roles/r1')).toEqual([]);
     await user.click(screen.getByRole('button', { name: 'Remove admin' }));
     await waitFor(() => expect(sent('PATCH /admin/roles/r1')[0]?.body).toEqual({ active: false }));
+  });
+});
+
+describe('sponsor posters', () => {
+  const GIF_KEY = `sponsors/${'a'.repeat(32)}.gif`;
+  const poster = (over: Partial<Sponsor> = {}): Sponsor => ({
+    id: 'p1',
+    title: 'Campus Cafe',
+    image_key: null,
+    image_url: null,
+    target_url: null,
+    starts_at: new Date(Date.now() - 86_400_000).toISOString(),
+    ends_at: new Date(Date.now() + 86_400_000).toISOString(),
+    is_active: true,
+    priority: 0,
+    ...over,
+  });
+  const file = (name: string, type: string, size = 100) =>
+    new File([new Uint8Array(size)], name, { type });
+  const pick = (label: string, f: File) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { files: [f] } });
+
+  beforeEach(() => {
+    // jsdom has no object URLs; the form uses one to preview the file.
+    URL.createObjectURL = vi.fn(() => 'blob:preview');
+    URL.revokeObjectURL = vi.fn();
+  });
+
+  it('uploads a GIF for a poster and saves it with its window in UTC', async () => {
+    answers['POST /admin/uploads'] = {
+      key: GIF_KEY,
+      upload_url: 'https://r2.test/put/gif',
+      content_type: 'image/gif',
+      expires_at: '2027-01-01T00:00:00Z',
+      image_url: `https://img.test/${GIF_KEY}`,
+    };
+    answers['PUT /put/gif'] = {};
+    answers['POST /admin/sponsors'] = {} as Sponsor;
+    const user = open(ADMIN, '/sponsors/new');
+    await user.type(await screen.findByLabelText('Name'), 'Campus Cafe');
+    await user.type(screen.getByLabelText('Link (optional)'), 'https://example.com/cafe');
+    await user.type(screen.getByLabelText('Show until'), '2027-01-17T22:00');
+    const gif = file('promo.gif', 'image/gif', 3000);
+    pick('Choose an image or GIF', gif);
+
+    expect(await screen.findByAltText('The poster’s image')).toHaveAttribute('src', 'blob:preview');
+    // The server is told it is for a poster, which is what lets a GIF through,
+    // and the file goes straight to storage with the type it was signed for.
+    expect(sent('POST /admin/uploads')[0]?.body).toEqual({
+      content_type: 'image/gif',
+      size: 3000,
+      purpose: 'sponsor',
+    });
+    expect(sent('PUT /put/gif')[0]?.body).toBe(gif);
+
+    await user.click(screen.getByRole('button', { name: 'Add poster' }));
+    await waitFor(() =>
+      expect(sent('POST /admin/sponsors')[0]?.body).toMatchObject({
+        title: 'Campus Cafe',
+        image_key: GIF_KEY,
+        target_url: 'https://example.com/cafe',
+        ends_at: '2027-01-17T16:30:00.000Z',
+        priority: 0,
+        is_active: true,
+      }),
+    );
+  });
+
+  it('stops a file that is not an image, or is over 5 MB, before asking the server', async () => {
+    open(ADMIN, '/sponsors/new');
+    await screen.findByLabelText('Name');
+    pick('Choose an image or GIF', file('notes.txt', 'text/plain'));
+    expect(await screen.findByText('Use a JPEG, PNG, WebP or GIF image.')).toBeInTheDocument();
+    pick('Choose an image or GIF', file('huge.gif', 'image/gif', 5 * 1024 * 1024 + 1));
+    expect(await screen.findByText(/^Use an image under 5 MB/)).toBeInTheDocument();
+    expect(sent('POST /admin/uploads')).toEqual([]);
+  });
+
+  it('keeps an event’s upload as it was: no GIF, and no purpose sent', async () => {
+    answers['POST /admin/uploads'] = {
+      key: `events/${'b'.repeat(32)}.png`,
+      upload_url: 'https://r2.test/put/png',
+      content_type: 'image/png',
+      expires_at: '2027-01-01T00:00:00Z',
+      image_url: 'https://img.test/e.png',
+    };
+    answers['PUT /put/png'] = {};
+    open(ADMIN, '/events/new');
+    await screen.findByLabelText('Name');
+    pick('Choose an image', file('poster.gif', 'image/gif'));
+    expect(await screen.findByText('Use a JPEG, PNG or WebP image.')).toBeInTheDocument();
+    expect(sent('POST /admin/uploads')).toEqual([]);
+
+    pick('Choose an image', file('poster.png', 'image/png', 500));
+    await waitFor(() => expect(sent('POST /admin/uploads')).toHaveLength(1));
+    // An older server refuses fields it doesn't know, so none is added.
+    expect(sent('POST /admin/uploads')[0]?.body).toEqual({ content_type: 'image/png', size: 500 });
+  });
+
+  it('shows where each poster is in its life', async () => {
+    const day = 86_400_000;
+    answers['GET /admin/sponsors'] = {
+      items: [
+        poster({ id: 'p1', title: 'Live one', image_key: GIF_KEY, image_url: 'https://img.test/a.gif' }),
+        poster({ id: 'p2', title: 'Pulled one', is_active: false }),
+        poster({
+          id: 'p3',
+          title: 'Old one',
+          starts_at: new Date(Date.now() - 3 * day).toISOString(),
+          ends_at: new Date(Date.now() - day).toISOString(),
+        }),
+        poster({
+          id: 'p4',
+          title: 'Next one',
+          starts_at: new Date(Date.now() + day).toISOString(),
+          ends_at: new Date(Date.now() + 3 * day).toISOString(),
+        }),
+      ],
+    };
+    open(ADMIN, '/sponsors');
+    const rows = await screen.findAllByRole('listitem');
+    const text = (i: number) => rows[i]?.textContent ?? '';
+    expect(text(0)).toContain('In the app now');
+    expect(text(0)).toContain('GIF');
+    expect(text(1)).toContain('Switched off');
+    expect(text(2)).toContain('Over');
+    expect(text(3)).toContain('Upcoming');
+  });
+
+  it('switches a poster off, and deletes it only after a confirm', async () => {
+    answers['GET /admin/sponsors'] = { items: [poster()] };
+    answers['PATCH /admin/sponsors/p1'] = {} as Sponsor;
+    answers['DELETE /admin/sponsors/p1'] = [204, null];
+    const user = open(ADMIN, '/sponsors/p1');
+    await user.click(await screen.findByRole('checkbox', { name: /Show it/ }));
+    await user.click(screen.getByRole('button', { name: 'Save poster' }));
+    await waitFor(() =>
+      expect(sent('PATCH /admin/sponsors/p1')[0]?.body).toMatchObject({ is_active: false }),
+    );
+
+    await user.click(await screen.findByRole('link', { name: /Campus Cafe/ }));
+    await user.click(await screen.findByRole('button', { name: 'Delete poster' }));
+    expect(sent('DELETE /admin/sponsors/p1')).toEqual([]);
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete poster' }));
+    await waitFor(() => expect(sent('DELETE /admin/sponsors/p1')).toHaveLength(1));
+  });
+
+  it('keeps a society admin out of the sponsors screens', async () => {
+    open(SOCIETY, '/sponsors');
+    expect(await screen.findByRole('heading', { name: 'Announcements' })).toBeInTheDocument();
+    expect(sent('GET /admin/sponsors')).toEqual([]);
   });
 });

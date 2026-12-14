@@ -1,9 +1,9 @@
 # Omni admin
 
-The web panel for the Omni app: announcements (push, Buzz or both), featured events, societies and
-who may post for them. It is a static site. Everything it shows or does goes through the `/admin`
-API of the Omni backend, which decides who may do what; the panel only hides what a person couldn't
-use.
+The web panel for the Omni app: announcements (push, Buzz or both), featured events, sponsor posters
+(images or GIFs), societies and who may post for them. It is a static site. Everything it shows or
+does goes through the `/admin` API of the Omni backend, which decides who may do what; the panel
+only hides what a person couldn't use.
 
 | | Omni admin | Society admin |
 |---|---|---|
@@ -11,6 +11,7 @@ use.
 | Pushes | No limit | 2 a day, in India time |
 | Pull a post from Buzz | Any post | Their society's |
 | Featured events | Yes | No |
+| Sponsor posters | Yes | No |
 | Societies and roles | Yes | No |
 
 Signing in lasts until the tab is closed, an hour passes unused, or 12 hours at most. Sending a push
