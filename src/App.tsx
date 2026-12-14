@@ -6,6 +6,8 @@ import { EventPage } from './screens/EventPage';
 import { Events } from './screens/Events';
 import { SignIn } from './screens/SignIn';
 import { Societies } from './screens/Societies';
+import { SponsorPage } from './screens/SponsorPage';
+import { Sponsors } from './screens/Sponsors';
 import { useSession } from './session';
 import { Button } from './ui';
 
@@ -22,6 +24,7 @@ export function App() {
           <nav aria-label="Main">
             <NavLink to="/announcements">Announcements</NavLink>
             <NavLink to="/events">Events</NavLink>
+            <NavLink to="/sponsors">Sponsors</NavLink>
             <NavLink to="/societies">Societies</NavLink>
           </nav>
         )}
@@ -43,6 +46,8 @@ export function App() {
             <>
               <Route path="/events" element={<Events />} />
               <Route path="/events/:id" element={<EventPage />} />
+              <Route path="/sponsors" element={<Sponsors />} />
+              <Route path="/sponsors/:id" element={<SponsorPage />} />
               <Route path="/societies" element={<Societies />} />
             </>
           )}

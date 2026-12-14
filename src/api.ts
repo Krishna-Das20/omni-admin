@@ -85,6 +85,24 @@ export type Upload = {
   image_url: string;
 };
 
+export type SponsorFields = {
+  title: string;
+  image_key: string | null;
+  target_url: string | null;
+  starts_at: string;
+  ends_at: string;
+  is_active: boolean;
+  priority: number;
+};
+
+export type Sponsor = SponsorFields & {
+  id: string;
+  image_url: string | null;
+};
+
+/** What an uploaded image is for. A sponsor's may be a GIF, which the app plays. */
+export type UploadPurpose = 'event' | 'sponsor';
+
 export type AdminSociety = Society & {
   category: string | null;
   description: string | null;
@@ -177,10 +195,16 @@ export function messageOf(error: unknown): string {
 }
 
 /** Sends an image straight to storage and returns its key and address. */
-export async function uploadImage(file: File): Promise<Upload> {
+export async function uploadImage(file: File, purpose: UploadPurpose = 'event'): Promise<Upload> {
   const upload = await api<Upload>('/admin/uploads', {
     method: 'POST',
-    body: { content_type: file.type, size: file.size },
+    // Left out for an event's, so the panel still works with a server that
+    // doesn't know sponsors yet.
+    body: {
+      content_type: file.type,
+      size: file.size,
+      ...(purpose === 'sponsor' ? { purpose } : {}),
+    },
   });
   const sent = await fetch(upload.upload_url, {
     method: 'PUT',
